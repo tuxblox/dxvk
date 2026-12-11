@@ -20,8 +20,22 @@ namespace dxvk {
     if (!ppDirect3D9Ex)
       return D3DERR_INVALIDCALL;
 
-    *ppDirect3D9Ex = ref(new D3D9InterfaceEx(Extended, pOverrideList, OverrideCount));
-    return D3D_OK;
+    // Creating the interface enumerates adapters and throws on a machine where
+    // that cannot be done. The callers below are extern "C" entry points, so
+    // letting the exception out unwinds into whatever called them -- and a
+    // program built with a different compiler cannot catch it, so the process
+    // dies instead of seeing the failure it is written to handle. Qt's Windows
+    // platform plugin asks for D3D9 purely to identify the GPU, which is how a
+    // machine with no usable Vulkan device loses an application that never
+    // needed D3D9 at all. d3d11 already reports failures this way.
+    try {
+      *ppDirect3D9Ex = ref(new D3D9InterfaceEx(Extended, pOverrideList, OverrideCount));
+      return D3D_OK;
+    } catch (const DxvkError& e) {
+      Logger::err("CreateD3D9: Failed to create D3D9 interface: " + e.message());
+      *ppDirect3D9Ex = nullptr;
+      return D3DERR_NOTAVAILABLE;
+    }
   }
 }
 
