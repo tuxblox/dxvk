@@ -1,3 +1,6 @@
+> [!NOTE]
+> This repository is a fork of [doitsujin/dxvk](https://github.com/doitsujin/dxvk) with [TuxBlox](https://github.com/tuxblox/tuxblox)'s patches specifically for Wine. DXVK Native has not been tested.
+
 # DXVK
 
 A Vulkan-based translation layer for Direct3D 8/9/10/11 which allows running 3D applications on Linux using Wine.
