@@ -59,6 +59,7 @@ namespace dxvk {
   
   Presenter::~Presenter() {
     destroySwapchain();
+    destroyFencePool();
     destroySurface();
     destroyLatencySemaphore();
 
@@ -992,12 +993,20 @@ namespace dxvk {
         return status;
       }
 
-      VkFenceCreateInfo fenceInfo = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+      // Reuse a fence left over from the previous swap chain if there is one.
+      // They are waited on and reset before the old chain is torn down, so a
+      // pooled fence is always idle and unsignalled here.
+      if (!m_fencePool.empty()) {
+        m_semaphores[i].fence = m_fencePool.back();
+        m_fencePool.pop_back();
+      } else {
+        VkFenceCreateInfo fenceInfo = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
 
-      if ((status = m_vkd->vkCreateFence(m_vkd->device(),
-          &fenceInfo, nullptr, &m_semaphores[i].fence))) {
-        Logger::err(str::format("Presenter: Failed to create fence: ", status));
-        return status;
+        if ((status = m_vkd->vkCreateFence(m_vkd->device(),
+            &fenceInfo, nullptr, &m_semaphores[i].fence))) {
+          Logger::err(str::format("Presenter: Failed to create fence: ", status));
+          return status;
+        }
       }
     }
     
@@ -2038,7 +2047,14 @@ namespace dxvk {
     for (const auto& sem : m_semaphores) {
       m_vkd->vkDestroySemaphore(m_vkd->device(), sem.acquire, nullptr);
       m_vkd->vkDestroySemaphore(m_vkd->device(), sem.present, nullptr);
-      m_vkd->vkDestroyFence(m_vkd->device(), sem.fence, nullptr);
+
+      // Keep the fence for the next swap chain rather than destroying it. The
+      // loop above has waited on and reset every one, so they are idle. The cap
+      // bounds the pool for a chain that shrinks; anything over it is freed.
+      if (sem.fence && m_fencePool.size() < MaxPooledFences)
+        m_fencePool.push_back(sem.fence);
+      else
+        m_vkd->vkDestroyFence(m_vkd->device(), sem.fence, nullptr);
     }
 
     // The conditional is here because some third party layers don't properly handle null swapchains
@@ -2070,6 +2086,14 @@ namespace dxvk {
 
     m_calibrationFailed = false;
     m_calibrationWarned = false;
+  }
+
+
+  void Presenter::destroyFencePool() {
+    for (VkFence fence : m_fencePool)
+      m_vkd->vkDestroyFence(m_vkd->device(), fence, nullptr);
+
+    m_fencePool.clear();
   }
 
 

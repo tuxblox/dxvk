@@ -370,6 +370,15 @@ namespace dxvk {
     std::vector<Rc<DxvkImage>>  m_images;
     std::vector<PresenterSync>  m_semaphores;
 
+    // At most this many pooled fences; a swap chain never needs more than its
+    // own image count, and this bounds the pool if one shrinks.
+    constexpr static size_t MaxPooledFences = 16u;
+
+    // Present fences kept across a swap chain recreate. Creating one costs a
+    // kernel call on some drivers, and an application that resizes its window
+    // continuously recreates the swap chain on every single frame.
+    std::vector<VkFence>        m_fencePool;
+
     std::vector<VkPresentModeKHR> m_dynamicModes;
 
     VkExtent2D                  m_preferredExtent = { };
@@ -525,6 +534,8 @@ namespace dxvk {
             uint64_t*                 pTimestamps);
 
     void destroySwapchain();
+
+    void destroyFencePool();
 
     void destroySurface();
 
