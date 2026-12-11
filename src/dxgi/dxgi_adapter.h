@@ -43,10 +43,12 @@ namespace dxvk {
     
   public:
     
+    // basicRender reports this adapter as Windows' software rasterizer; see GetAdapterDesc
     DxgiAdapter(
             DxgiFactory*              factory,
       const Rc<DxvkAdapter>&          adapter,
-            UINT                      index);
+            UINT                      index,
+            bool                      basicRender = false);
 
     ~DxgiAdapter();
     
@@ -114,6 +116,9 @@ namespace dxvk {
 
     UINT              m_index = 0u;
     UINT64            m_memReservation[2] = { 0, 0 };
+
+    // declared ahead of m_desc, which GetAdapterDesc() builds from it in the member init list
+    bool              m_basicRender = false;
 
     DXGI_ADAPTER_DESC3 m_desc = { };
 

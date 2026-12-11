@@ -59,14 +59,16 @@ namespace dxvk {
   DxgiAdapter::DxgiAdapter(
           DxgiFactory*      factory,
     const Rc<DxvkAdapter>&  adapter,
-          UINT              index)
+          UINT              index,
+          bool              basicRender)
   : m_factory (factory),
     m_adapter (adapter),
     m_interop (this),
     m_index   (index),
+    m_basicRender (basicRender),
     m_desc    (GetAdapterDesc()),
     m_destructionNotifier(this) {
-    
+
   }
   
   
@@ -460,6 +462,16 @@ namespace dxvk {
     VkDeviceSize deviceMemory = adapterInfo.deviceMemory;
     VkDeviceSize sharedMemory = adapterInfo.systemMemory;
 
+    // Windows reports exactly half of usable physical memory here, whatever the display
+    // driver is -- an oracle capture of this machine reads 17141092352 against 34282184704
+    // of RAM. The Vulkan host heaps are about three quarters of RAM instead, so reporting
+    // their sum names the driver stack to anything that knows the Windows ratio.
+    MEMORYSTATUSEX memInfo = { };
+    memInfo.dwLength = sizeof(memInfo);
+
+    if (GlobalMemoryStatusEx(&memInfo))
+      sharedMemory = memInfo.ullTotalPhys / 2;
+
     // This can happen on integrated GPUs with one memory heap, over-report
     // here since some games may be allergic to reporting no shared memory.
     if (!sharedMemory)
@@ -517,6 +529,27 @@ namespace dxvk {
       std::memcpy(&desc.AdapterLuid, adapterInfo.deviceLuid, VK_LUID_SIZE);
     else
       desc.AdapterLuid = GetAdapterLUID(m_index);
+
+    // Every Windows install enumerates a software rasterizer after its hardware adapters,
+    // so an adapter list holding nothing but real GPUs is short by one. Roblox writes the
+    // whole list to its log, which it uploads. This adapter is backed by the same Vulkan
+    // device as the first real one, so creating a device on it still works -- on Windows
+    // that call succeeds too, and failing it would be the more visible difference.
+    if (m_basicRender) {
+      const char* name = "Microsoft Basic Render Driver";
+
+      str::transcodeString(desc.Description,
+        sizeof(desc.Description) / sizeof(desc.Description[0]) - 1,
+        name, std::strlen(name));
+
+      desc.VendorId              = 0x1414;
+      desc.DeviceId              = 0x008c;
+      desc.SubSysId              = 0;
+      desc.Revision              = 0;
+      desc.DedicatedVideoMemory  = 0;
+      desc.DedicatedSystemMemory = 0;
+      desc.AdapterLuid           = GetAdapterLUID(m_index);
+    }
 
     return desc;
   }

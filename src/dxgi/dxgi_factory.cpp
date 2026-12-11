@@ -323,10 +323,20 @@ namespace dxvk {
     
     Rc<DxvkAdapter> dxvkAdapter
       = m_instance->enumAdapters(Adapter);
-    
-    if (dxvkAdapter == nullptr)
-      return DXGI_ERROR_NOT_FOUND;
-    
+
+    if (dxvkAdapter == nullptr) {
+      // Windows lists its software rasterizer after the hardware adapters, so report one
+      // in the slot straight after the last real GPU. See DxgiAdapter::GetAdapterDesc.
+      Rc<DxvkAdapter> firstAdapter = m_instance->enumAdapters(0);
+
+      if (Adapter == 0 || firstAdapter == nullptr
+       || m_instance->enumAdapters(Adapter - 1) == nullptr)
+        return DXGI_ERROR_NOT_FOUND;
+
+      *ppAdapter = ref(new DxgiAdapter(this, firstAdapter, Adapter, true));
+      return S_OK;
+    }
+
     *ppAdapter = ref(new DxgiAdapter(this, dxvkAdapter, Adapter));
     return S_OK;
   }
