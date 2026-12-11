@@ -66,6 +66,30 @@ namespace dxvk {
   }
 
 
+  // The version a Windows user-mode driver reports, built from the one the host driver
+  // reports. The product and version words are the pair DXGI already hands out; on Nvidia
+  // the last five digits of the two below spell the public driver number, the way
+  // 32.0.15.7628 spells 576.28, so they are derived rather than invented. Handing out
+  // INT64_MAX instead, as 32767.65535.65535.65535, is a number no driver ever returns.
+  static LARGE_INTEGER GetUserModeDriverVersion(DxvkGpuVendor vendor, const Version& driver) {
+    uint32_t subVersion, build;
+
+    if (vendor == DxvkGpuVendor::Nvidia) {
+      uint32_t publicVersion = driver.major() * 100u + driver.minor();
+      subVersion = 10u + publicVersion / 10000u;
+      build      = publicVersion % 10000u;
+    } else {
+      subVersion = driver.major();
+      build      = driver.minor() * 100u + driver.patch();
+    }
+
+    LARGE_INTEGER result;
+    result.HighPart = 0x00230000;
+    result.LowPart  = ((subVersion & 0xffffu) << 16) | (build & 0xffffu);
+    return result;
+  }
+
+
   HRESULT D3D9Adapter::GetAdapterIdentifier(
           DWORD                   Flags,
           D3DADAPTER_IDENTIFIER9* pIdentifier) {
@@ -92,7 +116,8 @@ namespace dxvk {
     pIdentifier->Revision               = 0;
     pIdentifier->SubSysId               = 0;
     pIdentifier->WHQLLevel              = isExtended ? 1 : 0; // This doesn't check with the driver on Direct3D9Ex and is always 1.
-    pIdentifier->DriverVersion.QuadPart = INT64_MAX;
+    pIdentifier->DriverVersion          = GetUserModeDriverVersion(DxvkGpuVendor(m_vendorId),
+                                                                   m_caps.getProperties().driverVersion);
 
     return D3D_OK;
   }
